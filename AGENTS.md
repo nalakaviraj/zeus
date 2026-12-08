@@ -1,6 +1,6 @@
 # Zeus agent working rules
 
-Read `docs/ZEUS_AGENT_DEVELOPMENT_PLAN.md` before editing code. This repository starts with no application code, SQL files, or content data. The plan's clean-build SQL sequence begins at `001_identity.sql`; there is no data conversion from another database.
+Read `docs/ZEUS_AGENT_DEVELOPMENT_PLAN.md` before editing code. Stage 1 is underway; the current implementation state is in `review/STAGE_1_WORKING_NOTE.md`. The SQL sequence begins at `001_identity.sql`; there is no data conversion from another database.
 
 1. Work only on a stage that has been approved for implementation. Stage 0 is review of the plan. Stop after each stage and provide a short review note before continuing.
 2. Keep `src/lib/zeus.ts` as a small public entry point. Put page, publication, layout, navigation, and media rules in separate domain files under `src/lib/zeus/`. Keep `src/lib/identity.ts` as the identity entry point. Admin actions and agent routes authenticate, validate input, and call the same services. Check authority inside each service. Routes and UI must not write content tables directly.
