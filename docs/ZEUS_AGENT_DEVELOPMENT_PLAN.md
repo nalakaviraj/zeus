@@ -17,7 +17,7 @@
 
 1. Use Node.js 22.23.1, TypeScript, React 19, Next.js 16.4.3, PostgreSQL 17, Zod 4, `pg`, Better Auth 1.7.14, and `@better-auth/api-key` 1.7.14. Fix the installed versions in `package-lock.json`. Add Sharp 0.35.5 when image uploads are built. Zeus owns the CMS engine; Payload is used only for comparison.
 2. Run the public website, admin, and agent API inside one Next.js application. Agent routes begin `/api/agent/v1`.
-3. Keep page and publication rules in `src/lib/zeus.ts`. Keep account and credential rules in `src/lib/identity.ts`. These are application source files deployed with Zeus; page content is stored in PostgreSQL.
+3. Keep `src/lib/zeus.ts` as a small public entry point that exports Zeus operations. Put page, publication, layout, navigation, and media rules in separate domain files under `src/lib/zeus/`. Keep `src/lib/identity.ts` as the identity entry point; split its implementation by responsibility if it grows. These files are deployed with Zeus; page content is stored in PostgreSQL.
 4. Let an admin action or API route identify the caller, check the request shape, and call a Zeus service. The service checks permission and changes content. Do not create a second set of publishing rules inside the UI or API route.
 5. Save related changes together in a PostgreSQL transaction. For example, publishing a page creates a publication, moves the live pointer, changes its public route, and records an audit event. Either all of those changes succeed or none do.
 6. Make the public website read the current **publication**, never the current draft. Keep images in private storage until a current publication references them.
@@ -25,6 +25,16 @@
 8. Give admin a left sidebar with Pages, Review, Layouts, Navigation, Media, Users and keys, Settings, and screens for installed modules only.
 9. Reserve `/admin`, `/api`, `/media`, `/login`, `/change-password`, `/news`, `/contact`, and `/sitemap.xml`. Editors cannot use those addresses for ordinary pages. Public pages use `/` or validated page paths.
 10. Keep theme choices and enabled modules in source control. Keep page content and site settings in the database. A site design must not override owner approval rules.
+
+### 2.1 Keep the code maintainable
+
+1. Build a feature from end to end in one small reviewable slice: server validator, domain service, data access, admin control, agent operation, and checks for its permission and publication boundaries. Avoid a large code dump that combines unrelated features.
+2. Keep dependencies flowing one way: admin/API entry points call domain services; services use data access; data access uses PostgreSQL. The public renderer reads published records. A domain service must not import an admin component, and core code must not import an optional module or site-specific UI.
+3. Put shared rules in the service used by both human and agent paths. Do not copy the same permission, version, or validation rule into two handlers. Keep handlers short enough that their purpose is clear: identify the caller, parse input, call a service, format the result.
+4. Split a file when it starts handling unrelated responsibilities. Name files for the domain work they perform. Do not create a generic framework, helper, or abstraction for a single use; extract one after two real uses show the common rule.
+5. Add a dependency only for a specific required feature. Record why it is needed, what it replaces, and its effect on the installed site. Remove unused code and dependencies before review.
+6. Configure lint to reject direct imports of content repositories from Route Handlers and Server Actions, database imports from UI components, and site or optional-module imports into core services. Keep the rule scoped so migration scripts can still access the database.
+7. At every stage, show the changed dependency direction and identify any duplicated logic, growing multipurpose file, or circular import. Resolve those issues before asking for stage approval. Focused checks must exercise behavior and boundaries rather than repeat implementation details.
 
 ## 3. Who can do what
 
@@ -254,7 +264,7 @@ News and contact demonstrate the optional-module pattern. They are **not** requi
 ## 9. Build sequence and review gates
 
 1. **Approve the plan.** Review the 30 named tables, field rules, operations, and stage boundaries. Record amendments before giving an agent a build task. A reviewer should be able to explain how a page is submitted and published, and what each SQL file creates. Do no feature coding at this gate.
-2. **Local base and accounts.** Create the Next.js project, package scripts and lockfile, PostgreSQL Compose file, environment template, SQL runner, `001_identity.sql`, owner bootstrap, and local backup/restore scripts. From a fresh checkout run `npm ci`, `npm run setup:local`, `docker compose up -d db`, `npm run db:migrate`, and `npm run owner:bootstrap`. Verify owner/editor login, sessions, account disablement, scoped keys, and audit. Stop for account-stage review.
+2. **Local base and accounts.** Create the Next.js project, package scripts and lockfile, PostgreSQL Compose file, environment template, SQL runner, `001_identity.sql`, owner bootstrap, local backup/restore scripts, and the restricted-import lint rules from section 2.1. From a fresh checkout run `npm ci`, `npm run setup:local`, `docker compose up -d db`, `npm run db:migrate`, and `npm run owner:bootstrap`. Verify owner/editor login, sessions, account disablement, scoped keys, and audit. Stop for account-stage review.
 3. **Pass the account stage when** owner and editor sign in separately, an editor cannot publish or grant owner, a revoked session/key fails immediately, one-time secrets do not appear later, `001_identity.sql` applies exactly once, and an account/database backup restores on a disposable local installation.
 4. **Page workflow.** Add `002_pages.sql`. Implement the version-1 `textSection` validator, then create, save, preview, submit, approve/reject, publish, unpublish, and restore services in that order. Add admin, agent routes, and public rendering together. Do not create a direct-publication bypass. Stop for page-stage review.
 5. **Pass the page stage when** saving N+1 while N is submitted leaves the review on N; only approved N publishes; a path conflict or denied write changes nothing; restore adds a new publication without changing the draft; and a database backup restores page counts, publication counts, public paths, and rendered public text correctly.
@@ -282,15 +292,16 @@ News and contact demonstrate the optional-module pattern. They are **not** requi
 9. **Extensions:** install the testimonial widget and both example modules through their manifests. Core publication services stay unchanged; a site without a module stays free of it.
 10. **Extension security:** reject duplicate manifest IDs/routes/SQL filenames or undeclared owner scopes. Deny unregistered widgets and module routes without the required scope and record access.
 11. **Recovery:** restore a database and image backup to a disposable installation and verify pages and images.
-12. For every code stage run `npm run typecheck`, `npm run lint`, `npm run build`, focused checks for that stage, and `npm run smoke` against a running app. Extend smoke as features arrive. Record each exact command and result, not merely “tests passed.”
-13. Write a short review note with changed files; SQL file numbers and created tables/fields; database and public-output checks; commands/results; a human and agent demonstration; screenshots for visual work; and remaining limits. Send the note and attachment through Element. Keep `.env.local`, passwords, raw keys, personal data, and contact messages out of the note.
-14. Begin the next stage only when its review is accepted. The agent supplies evidence; a human decides.
+12. **Architecture:** lint must reject a route or Server Action that imports a content repository directly, UI code that imports database code, and core services that import optional modules or site UI. Review the changed files for duplicate rules, unrelated responsibilities, unused code, and circular imports.
+13. For every code stage run `npm run typecheck`, `npm run lint`, `npm run build`, focused checks for that stage, and `npm run smoke` against a running app. Extend smoke as features arrive. Record each exact command and result, not merely “tests passed.”
+14. Write a short review note with changed files; SQL file numbers and created tables/fields; the service/data/UI boundaries changed; new dependencies and their reasons; database and public-output checks; commands/results; a human and agent demonstration; screenshots for visual work; and remaining limits. Send the note and attachment through Element. Keep `.env.local`, passwords, raw keys, personal data, and contact messages out of the note.
+15. Begin the next stage only when its review is accepted. The agent supplies evidence; a human decides.
 
 ## 11. Rules for the development agent
 
 1. Read this plan before changing code. Before editing Next.js routes or Server Actions, read the relevant guide installed in `node_modules/next/dist/docs/`; use that version's guidance rather than remembered APIs.
 2. Work on one approved stage at a time. Use the table and operation names in this plan. If current code differs, preserve data, report the difference, and get it reviewed rather than silently changing the product decision.
-3. Authenticate and check current authority inside the service for every private read and write. Admin and agent requests use the same validator and service. Use parameterised SQL and render editor text as text.
+3. Authenticate and check current authority inside the service for every private read and write. Admin and agent requests use the same validator and service. Keep handlers out of content tables; keep domain services out of UI code. Use parameterised SQL and render editor text as text.
 4. Never edit an applied numbered SQL file. Add the next approved file, back up before applying it, and verify stored data after it runs.
 5. Keep optional modules and widgets in the build-time registries. Avoid dependencies a site does not need. Do not add a runtime plugin loader.
 6. Stop at each review gate and report evidence. Human review decides whether the stage is complete.
