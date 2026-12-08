@@ -1,0 +1,320 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Zeus CMS Agent Development Plan</title><style>
+@page { size: A4; margin: 17mm 16mm 16mm; }
+html { color: #203044; background: white; }
+body { font: 10.5pt/1.43 Arial, Helvetica, sans-serif; max-width: 780px; margin: 0 auto; }
+h1 { color: #112e52; font-size: 22pt; line-height: 1.15; margin: 0 0 10pt; }
+h2 { color: #153a61; font-size: 15pt; margin: 23pt 0 8pt; border-bottom: 1px solid #ccdae8; padding-bottom: 4pt; break-after: avoid; }
+h3 { color: #214e76; font-size: 12pt; margin: 17pt 0 7pt; break-after: avoid; }
+p { margin: 0 0 8pt; }
+ol { margin: 7pt 0 14pt; padding-left: 22pt; }
+li { padding-left: 2pt; margin: 0 0 7pt; }
+li::marker { color: #1c557f; font-weight: bold; }
+strong { color: #173858; }
+code { font: 9.4pt/1.3 'DejaVu Sans Mono', Consolas, monospace; color: #193b5a; background: #eff4f8; padding: 1px 3px; overflow-wrap: anywhere; }
+a { color: #195a91; text-decoration: none; }
+@media print { body { max-width: none; } h1, h2, h3 { break-inside: avoid; } }
+</style></head><body><h1>Zeus CMS — Agent Development Plan</h1>
+<p><strong>Clean-build review copy · 8 December 2026</strong></p>
+<h2>1. What to build</h2>
+<ol>
+<li>Build Zeus as a reusable starting point for content websites. Each installation serves one website. A developer or agent starts with a site brief, chooses its design and optional features, and builds the site without changing the CMS core.</li>
+<li>Give humans an admin interface and agents an authenticated API. Every content or account task available in admin must have an agent equivalent. Both must use the same validation, permissions, and Zeus services.</li>
+<li>The first local release includes accounts, pages, exact-version owner approval, a visual page builder, reusable layouts, menus, images, and optional news and contact modules.</li>
+<li>Prove reuse with three clean installations: a service business, a news publication, and a portfolio or organisation. At least one editor must design and reuse a layout without writing code.</li>
+<li>Allow a developer to add a new page widget through a registry. Keep a path for future plugins and ecommerce without adding commerce tables or a runtime plugin loader now.</li>
+<li>Leave listings, banners, transactions, custom application workflows, multiple languages, scheduled publishing, a plugin marketplace, and production deployment for later briefs.</li>
+<li>The local release is complete when another developer can install Zeus from a clean checkout, build all three sites, complete editor, owner, and agent tasks, and restore database and image backups from the instructions. A public visitor must never receive draft or unapproved content.</li>
+<li>Finish and demonstrate one stage at a time. Stop after each stage for human review. This document gives build instructions; it does not approve a stage by itself.</li>
+</ol>
+<h2>2. How Zeus is organised</h2>
+<ol>
+<li>Use Node.js 22.23.1, TypeScript, React 19, Next.js 16.4.3, PostgreSQL 17, Zod 4, <code>pg</code>, Better Auth 1.7.14, and <code>@better-auth/api-key</code> 1.7.14. Fix the installed versions in <code>package-lock.json</code>. Add Sharp 0.35.5 when image uploads are built. Zeus owns the CMS engine; Payload is used only for comparison.</li>
+<li>Run the public website, admin, and agent API inside one Next.js application. Agent routes begin <code>/api/agent/v1</code>.</li>
+<li>Keep page and publication rules in <code>src/lib/zeus.ts</code>. Keep account and credential rules in <code>src/lib/identity.ts</code>. These are application source files deployed with Zeus; page content is stored in PostgreSQL.</li>
+<li>Let an admin action or API route identify the caller, check the request shape, and call a Zeus service. The service checks permission and changes content. Do not create a second set of publishing rules inside the UI or API route.</li>
+<li>Save related changes together in a PostgreSQL transaction. For example, publishing a page creates a publication, moves the live pointer, changes its public route, and records an audit event. Either all of those changes succeed or none do.</li>
+<li>Make the public website read the current <strong>publication</strong>, never the current draft. Keep images in private storage until a current publication references them.</li>
+<li>Put colours, fonts, spacing, section rendering, and registered widgets in <code>src/site/</code>. Put optional news and contact code in separate module folders. Select modules from source when building the site. Do not run uploaded plugin code from admin.</li>
+<li>Give admin a left sidebar with Pages, Review, Layouts, Navigation, Media, Users and keys, Settings, and screens for installed modules only.</li>
+<li>Reserve <code>/admin</code>, <code>/api</code>, <code>/media</code>, <code>/login</code>, <code>/change-password</code>, <code>/news</code>, <code>/contact</code>, and <code>/sitemap.xml</code>. Editors cannot use those addresses for ordinary pages. Public pages use <code>/</code> or validated page paths.</li>
+<li>Keep theme choices and enabled modules in source control. Keep page content and site settings in the database. A site design must not override owner approval rules.</li>
+</ol>
+<h2>3. Who can do what</h2>
+<ol>
+<li>A visitor can read current publications. If the contact module is installed, the visitor can submit its form. The visitor cannot read drafts, reviews, private images, or contact messages.</li>
+<li>An editor can create, save, preview, and submit pages, layouts, menus, and posts; the editor can upload images. An editor cannot approve or publish, restore or unpublish, manage accounts, or read contact messages.</li>
+<li>An owner can do editor work and can review, publish, restore, unpublish, manage users and keys, and read or delete contact messages. A new page draft goes live only after the owner approves that <strong>exact saved version</strong>.</li>
+<li>An agent key can do only what both its named scope and its linked account's <strong>current</strong> role allow. A revoked or expired key, a disabled account, or a missing scope must fail on the next request.</li>
+<li>Use these exact scopes: <code>pages:read/write/submit/review/publish</code>, <code>layouts:read/write/submit/review</code>, <code>navigation:read/write/submit/review/publish</code>, <code>media:read/write</code>, <code>posts:read/write/submit/review/publish</code>, <code>contact:read/delete</code>, <code>site:manage</code>, <code>users:manage</code>, <code>users:grant-owner</code>, and <code>keys:manage</code>. In implementation, each slash-separated action is a separate named scope, such as <code>pages:read</code> and <code>pages:write</code>.</li>
+<li>Give review, publish, contact, site, and account scopes only to keys linked to an owner. Require <code>users:grant-owner</code> as well when an agent creates, promotes, demotes, or disables an owner. An agent issuing another key cannot give more access than its own key and its account currently have.</li>
+<li>Check permissions inside the service on <strong>every private read and write</strong>. Hiding a button in admin is useful for the interface but is not a security check.</li>
+<li>Let Better Auth manage passwords, sessions, and key verification. Disable public signup. Create the first owner with a one-time local command. Let owners create editors with a temporary password shown once; require a personal password change before private work.</li>
+<li>When an account is disabled or its role changes, revoke its sessions and keys. Let owners revoke individual sessions or keys. Disable accounts instead of deleting them so old content still shows who created it. Audit account and key changes without recording credentials.</li>
+</ol>
+<h3>3.1 Security rules</h3>
+<ol>
+<li>For each private operation, check who is calling, the account's present role, the agent key's scope if used, and access to the particular record. Never accept a role or scope sent in the request body.</li>
+<li>Protect browser changes with Better Auth session and CSRF protection plus an origin check. Use secure, HTTP-only session cookies in production. Rate-limit sign-in and agent requests.</li>
+<li>Validate every input on the server. Use parameterised SQL. Render editor text as text. Reject executable HTML, CSS, and JavaScript in page content.</li>
+<li>Keep uploaded images private until they pass file checks and a current publication references them. Do not treat an uploaded filename as a storage path.</li>
+<li>Keep passwords, raw keys, payment secrets, contact messages, and private drafts out of source control, logs, errors, screenshots, and review attachments. Show generated credentials once and allow revocation.</li>
+<li>Back up the database and images before changing the schema. Prove a restore on a disposable installation. Keep contact messages private and remove them after 90 days.</li>
+<li>Review dependencies and sensitive code at every stage. A successful localhost test is not approval for a production launch; hosting, TLS, trusted proxies, monitoring, and incident response require a separate deployment review.</li>
+</ol>
+<h2>4. The database</h2>
+<ol>
+<li>The finished core has <strong>25 tables</strong>. Nine cover login and infrastructure, five pages and public addresses, three layouts, and eight navigation, images, and settings. News adds four tables; contact adds one. A site without a module gets none of that module's tables, routes, or screens.</li>
+<li>Treat the table names below as fixed. This repository starts with no SQL files and no database data. Create the core schema with numbered files <code>001</code> to <code>004</code>, then install optional module files <code>020</code> and <code>021</code> only when needed. A numbered SQL file creates or changes tables in the same PostgreSQL database. <code>zeus_migrations</code> records which files have run. Never edit a file after it has been applied.</li>
+</ol>
+<h3>4.1 Rules shared by the tables</h3>
+<ol>
+<li>Give every Zeus content record a unique, stable ID in UUID format. Better Auth uses text IDs for its records. An ID lets Zeus link a page to the correct versions even if the page title changes.</li>
+<li>Record dates with time-zone information using PostgreSQL <code>timestamptz</code>. Every field ending <code>_at</code> uses that type. Fields ending <code>_by</code> identify a user with a text foreign key to <code>user</code>. In Zeus content tables, other fields ending <code>_id</code> are UUIDs except <code>user_id</code> and <code>actor_key_id</code>.</li>
+<li>Store ordinary information in named columns. Use <code>jsonb</code> only for validated layout trees, approved image descriptions inside publication snapshots, and small audit details.</li>
+<li>Make a field required (<code>NOT NULL</code>) unless its table description explicitly says it can be empty. Set creation and update times to <code>now()</code> by default. A nullable current-version pointer means that record has not reached that stage yet.</li>
+<li>Let Zeus services check text lengths and other input rules. Let SQL enforce required fields, primary and foreign keys, uniqueness, allowed status values, and positive numbers.</li>
+<li>Normally refuse to delete a record that another content record still uses (<code>ON DELETE RESTRICT</code>). Disable users instead of deleting them. Never update or delete saved versions or publication snapshots through CMS operations.</li>
+<li>Write an <code>audit_events</code> record in the <strong>same transaction</strong> as each authenticated content change. Public contact submissions go into their own private table; later reading or deleting a submission is audited.</li>
+<li>Make the database confirm that a pointer to a version or publication belongs to the <strong>same page, post, layout, or menu group</strong>. Add <code>UNIQUE(parent_id,id)</code> to the target table and a composite foreign key <code>(parent_id,pointer_id)</code> after both tables exist. Index foreign keys used for lists and public reads.</li>
+<li>A visitor's page query follows the page's current publication pointer, never its draft pointer.</li>
+</ol>
+<h3>4.2 Login and infrastructure: nine core tables</h3>
+<p>Better Auth owns the exact definitions of its six tables in <code>db/001_identity.sql</code>. Generate and review those definitions against the installed, pinned Better Auth version before adding them to the file. Let the library handle credentials. Do not invent separate password or API-key tables.</p>
+<ol>
+<li><strong><code>user</code>:</strong> identifies a person who can log in. Use <code>id text</code> as primary key, unique <code>email</code>, name, verified flag, library role/ban fields, and timestamps. Zeus reads that person's CMS role from <code>zeus_user_access</code>.</li>
+<li><strong><code>account</code>:</strong> holds a password account or provider credentials. Use <code>id text</code> as primary key and <code>userId</code> as a foreign key to <code>user</code>; preserve provider, password hash or provider credential fields, and timestamps from Better Auth.</li>
+<li><strong><code>session</code>:</strong> records a revocable human login. Use <code>id text</code> as primary key, a unique token, <code>userId</code> linked to <code>user</code>, expiry, and timestamps.</li>
+<li><strong><code>verification</code>:</strong> supports Better Auth verification flows. Use <code>id text</code> as primary key, identifier, value, expiry, and timestamps.</li>
+<li><strong><code>apikey</code>:</strong> records an agent credential. Use <code>id text</code> as primary key, key hash, <code>referenceId</code> linked by Zeus to an active user, permissions, enabled flag, expiry, and timestamps. Never store or return the raw key after its one-time display.</li>
+<li><strong><code>rateLimit</code>:</strong> supports Better Auth login and key request limits. Use <code>id text</code> as primary key, a unique limit key, count, and last request time.</li>
+<li><strong><code>zeus_user_access</code>:</strong> stores a person's current Zeus authority. Use <code>user_id text</code> as both primary key and foreign key to <code>user</code>, role <code>owner</code> or <code>editor</code>, <code>disabled boolean</code>, <code>must_change_password boolean</code>, and timestamps. No row means no CMS access.</li>
+<li><strong><code>audit_events</code>:</strong> records what happened without storing page bodies, messages, or credentials. Use <code>id uuid</code> primary key, nullable actor user/key IDs, channel <code>admin/agent/bootstrap/system</code>, action, resource type and ID, small <code>detail jsonb</code>, and timestamp. Treat rows as append-only.</li>
+<li><strong><code>zeus_migrations</code>:</strong> records which numbered SQL files have run. Use <code>name text</code> as primary key and <code>applied_at timestamptz</code>.</li>
+</ol>
+<p>For each agent request, compare <code>apikey.referenceId</code> with a real active Zeus account and require both the key's scope and the account's current role. Show raw keys and temporary passwords only once through their intended private creation paths.</p>
+<h3>4.3 Pages and public addresses: five core tables</h3>
+<p>A <strong>page</strong> is the long-lived identity; a <strong>draft version</strong> is one saved edit; a <strong>submission</strong> is one exact version sent for review; a <strong>publication</strong> is a permanent copy of what went live; a <strong>public route</strong> is the address visitors use.</p>
+<ol>
+<li><strong><code>pages</code>:</strong> give each page <code>id uuid</code> as primary key, <code>created_at</code>, and <code>updated_at</code>. Add nullable <code>current_draft_version_id uuid</code> and <code>current_publication_id uuid</code>; both must point to this same page. A new page has no public pointer.</li>
+<li><strong><code>page_draft_versions</code>:</strong> insert a new row on every save and never edit it later. Use <code>id uuid</code> primary key; <code>page_id uuid</code> foreign key; positive <code>version_no</code> unique within the page; <code>path text</code> 1–200 characters; <code>title text</code> 1–160; <code>description text</code> 0–320; validated <code>tree_json jsonb</code>; <code>created_by text</code> foreign key to <code>user</code>; and <code>created_at</code>. Add unique <code>(page_id,id)</code> for same-page pointers.</li>
+<li><strong><code>page_review_submissions</code>:</strong> freeze the version submitted for review. Use <code>id uuid</code> primary key, <code>page_id uuid</code>, <code>version_id uuid</code> tied to that page, status <code>pending/approved/rejected/published</code>, <code>submitted_by</code>, <code>submitted_at</code>, nullable <code>reviewed_by</code>, <code>reviewed_at</code>, <code>review_note</code>, and <code>rejection_reason</code>. A partial unique index permits only one pending or approved submission per page. Rejection needs a non-empty reason.</li>
+<li><strong><code>page_publications</code>:</strong> keep a permanent copy of each live release. Use <code>id uuid</code> primary key; <code>page_id uuid</code> foreign key; positive <code>publication_number</code> unique per page; positive <code>source_revision</code>; nullable same-page <code>version_id</code>, <code>submission_id</code>, and <code>origin_publication_id</code> for a restore; the published <code>path</code>, <code>title</code>, <code>description</code>, and <code>tree_json</code>; nullable <code>published_by text</code> foreign key; and <code>published_at</code>. Never change snapshot fields. Add unique <code>(page_id,id)</code> for the current-publication pointer.</li>
+<li><strong><code>public_routes</code>:</strong> reserve visitor addresses separately from drafts. Use <code>path text</code> primary key, <code>kind</code> <code>page</code> or <code>redirect</code>, <code>page_id uuid</code> foreign key, and <code>created_at</code>. A partial unique index permits only one live page route per page. A redirect stores the page ID and resolves to that page's current live address in one hop.</li>
+<li>Allow a page path of <code>/</code> or lower-case segments separated by <code>/</code>, with letters, digits, and internal hyphens only. Maximum length is 200. Reject reserved prefixes, another page's live path, or an existing redirect source.</li>
+<li>When a published path changes, create its new live route and turn the previous live route into a redirect in the same transaction. When unpublishing, remove the page's live route and redirects but keep its history. When restoring, create a <strong>new</strong> publication from an old snapshot, leave its draft alone, and return <code>409</code> if the old path is now occupied.</li>
+</ol>
+<h3>4.4 Reusable layouts: three core tables</h3>
+<ol>
+<li><strong><code>layouts</code>:</strong> identify a reusable design. Use <code>id uuid</code> primary key, <code>name text</code> 1–100 unique without regard to case, nullable <code>current_version_id</code> and <code>approved_version_id</code> tied to this layout, and creation/update timestamps.</li>
+<li><strong><code>layout_versions</code>:</strong> keep each saved design as an immutable row. Use <code>id uuid</code> primary key, <code>layout_id uuid</code> foreign key, positive <code>version_no</code> unique per layout, validated <code>tree_json jsonb</code>, <code>created_by text</code> foreign key, and <code>created_at</code>.</li>
+<li><strong><code>layout_submissions</code>:</strong> record an exact layout version sent to the owner. Use <code>id uuid</code> primary key, same-layout <code>layout_id uuid</code> and <code>version_id uuid</code>, <code>status text</code> limited to <code>pending/approved/rejected</code>, <code>submitted_by text</code>, <code>submitted_at</code>, nullable <code>reviewed_by text</code>, <code>reviewed_at</code>, <code>review_note text</code>, and <code>rejection_reason text</code>. Allow one pending submission per layout; require a reason for rejection.</li>
+<li>On approval, point <code>layouts.approved_version_id</code> to the reviewed version. Applying a layout <strong>copies</strong> its tree into a new page draft. Later layout edits cannot change an existing saved or published page. A layout has no public URL of its own.</li>
+</ol>
+<h3>4.5 Navigation, images, and site settings: eight core tables</h3>
+<ol>
+<li><strong><code>navigation_groups</code>:</strong> identify menus such as <code>main</code> and <code>footer</code>. Use <code>id uuid</code> primary key, unique <code>group_key text</code>, nullable <code>current_draft_version_id uuid</code> and <code>current_publication_id uuid</code> tied to this group, plus <code>created_at</code> and <code>updated_at</code>.</li>
+<li><strong><code>navigation_versions</code>:</strong> save each menu revision permanently. Use <code>id uuid</code> primary key, <code>group_id uuid</code> foreign key, positive <code>version_no</code> unique per group, <code>created_by text</code>, and <code>created_at</code>.</li>
+<li><strong><code>navigation_items</code>:</strong> store the ordered entries of one menu version. Use <code>id uuid</code> primary key, <code>version_id uuid</code> foreign key, non-negative <code>position</code> unique within the version, <code>label text</code> 1–80, and either a <code>page_id uuid</code> foreign key or <code>external_url text</code> up to 2,000 characters. Exactly one destination is required; limit each version to 50 items.</li>
+<li><strong><code>navigation_submissions</code>:</strong> send an exact menu version for owner review. Use <code>id uuid</code> primary key, same-group <code>group_id uuid</code> and <code>version_id uuid</code>, <code>status text</code> limited to <code>pending/approved/rejected/published</code>, <code>submitted_by text</code>, <code>submitted_at</code>, and nullable <code>reviewed_by text</code>, <code>reviewed_at</code>, <code>review_note text</code>, and <code>rejection_reason text</code>. Allow only one pending or approved submission per group.</li>
+<li><strong><code>navigation_publications</code>:</strong> record each menu release permanently. Use <code>id uuid</code> primary key, same-group <code>group_id uuid</code>, <code>version_id uuid</code>, and <code>submission_id uuid</code>; positive <code>publication_number integer</code> unique per group; <code>published_by text</code> foreign key; and <code>published_at</code>. The group points to its current record.</li>
+<li><strong><code>media</code>:</strong> record metadata for an image stored privately. Use <code>id uuid</code> primary key, unique generated <code>storage_key text</code>, JPEG/PNG/WebP MIME type, <code>size_bytes bigint</code> between 1 byte and 10 MiB, positive width and height, <code>alt_text text</code> up to 500, <code>decorative boolean</code>, and uploader/time. Keep image bytes immutable; image deletion is outside release 1.</li>
+<li><strong><code>page_publication_media</code>:</strong> link a published page to each image it uses. Use <code>(page_publication_id,media_id)</code> as a composite primary key with foreign keys, plus <code>alt_text_snapshot text</code> and <code>decorative_snapshot boolean</code>. Public descriptions come from this publication snapshot, so later metadata edits cannot change old publications.</li>
+<li><strong><code>site_settings</code>:</strong> keep one row with <code>id smallint</code> fixed at 1, <code>site_name text</code> 1–100, <code>default_title text</code> 1–160, <code>default_description text</code> 0–320, <code>updated_by text</code> foreign key, and <code>updated_at</code>. Only an owner or matching owner-scoped key may change it; audit the change.</li>
+<li>Store an internal menu destination as a page ID so a later URL change does not break the menu. Hide an internal item publicly if its page is unpublished. Require HTTPS for external destinations.</li>
+<li>Store images in private <code>.zeus-media</code> on localhost. Use Sharp to decode and re-encode allowed files, strip source metadata, discover the real format and dimensions, and generate a storage key. Never form a path from the uploaded filename.</li>
+<li>Let a visitor fetch an image only if a <strong>current</strong> page or post publication references it. Require authentication for draft preview. Changing <code>media.alt_text</code> affects future publications, not the public description frozen in an earlier snapshot.</li>
+</ol>
+<h3>4.6 Optional modules: five tables</h3>
+<p>News and contact demonstrate the optional-module pattern. They are <strong>not</strong> required for every website. News creates four tables; contact creates one.</p>
+<ol>
+<li><strong><code>posts</code> (news):</strong> identify each post. Use <code>id uuid</code> primary key, nullable <code>current_draft_version_id uuid</code> and <code>current_publication_id uuid</code> tied to this post, nullable unique <code>public_slug text</code>, plus <code>created_at</code> and <code>updated_at</code>.</li>
+<li><strong><code>post_versions</code> (news):</strong> keep every saved post edit. Use <code>id uuid</code> primary key, <code>post_id uuid</code> foreign key, positive <code>version_no</code> unique per post, <code>slug text</code> 1–80, <code>title text</code> 1–160, <code>summary text</code> 0–500, validated <code>tree_json jsonb</code>, optional <code>cover_media_id uuid</code> foreign key, creator, and time. Never edit a saved version.</li>
+<li><strong><code>post_submissions</code> (news):</strong> freeze a version for review. Use <code>id uuid</code> primary key, same-post <code>post_id uuid</code> and <code>version_id uuid</code>, <code>status text</code> limited to <code>pending/approved/rejected/published</code>, <code>submitted_by text</code>, <code>submitted_at</code>, and nullable <code>reviewed_by text</code>, <code>reviewed_at</code>, <code>review_note text</code>, and <code>rejection_reason text</code>. Allow one pending or approved submission per post.</li>
+<li><strong><code>post_publications</code> (news):</strong> keep each public post snapshot. Use <code>id uuid</code> primary key, <code>post_id uuid</code> foreign key, positive <code>publication_number integer</code> unique per post, nullable same-post <code>version_id uuid</code>, <code>submission_id uuid</code>, and <code>origin_publication_id uuid</code>; published <code>slug text</code>, <code>title text</code>, <code>summary text</code>, <code>tree_json jsonb</code>, nullable <code>cover_media_id uuid</code>, <code>media_ids uuid[]</code> default empty, <code>media_alt_snapshots jsonb</code> default <code>{}</code>, nullable <code>published_by text</code>, and <code>published_at</code>. Never edit snapshot fields.</li>
+<li><strong><code>contact_submissions</code> (contact):</strong> store a private form message. Use <code>id uuid</code> primary key; name 1–120, email up to 254, message 1–5,000; <code>source_hash text</code> containing a 64-character HMAC-SHA256 digest; <code>created_at</code>; and <code>delete_after = created_at + interval '2160 hours'</code>. Index <code>(source_hash,created_at)</code> for abuse checks and <code>delete_after</code> for removal.</li>
+<li>Serve news at <code>/news</code> and <code>/news/{slug}</code>. Give posts the same draft, review, approval, and publication rules as pages. A post slug change replaces its public address; release 1 does not create an old-news-address redirect.</li>
+<li>Store the image IDs and their public text descriptions in each post publication. Check that referenced media exists before publishing. Do not delete media records in this release.</li>
+<li>Accept only name, email, and message from the public contact form. Do not store a raw IP address. Derive a contact rate-limit key from <code>AUTH_SECRET</code> using <code>zeus-contact-rate-limit</code>, hash the trusted source address with HMAC-SHA256, and store only the digest as <code>source_hash</code>.</li>
+<li>On localhost, count all visitors as one source. Do not trust an address header supplied by a client. Allow no more than five submissions per source in ten minutes by querying <code>contact_submissions</code>.</li>
+<li>Let only an owner or an explicitly scoped owner key list, read, or delete messages. Add <code>contact:purge</code> to remove records when <code>delete_after</code> arrives; audit IDs only. Demonstrate the command locally. Production scheduling and trusted-proxy configuration belong to deployment review. Do not add email notifications or export now.</li>
+</ol>
+<h3>4.7 Create the tables in this order</h3>
+<ol>
+<li>Create the numbered SQL runner. Before applying <code>001</code>, it creates <code>zeus_migrations</code> if absent. For each numbered file, it begins a transaction, runs that file, records its name, and commits. On failure, it rolls back and leaves the file unapplied. Running it again must skip files already recorded. After real content exists, back up the database before schema changes and prove a restore on a disposable database.</li>
+<li>Create <strong><code>001_identity.sql</code></strong> for Better Auth's six tables, <code>zeus_user_access</code>, and <code>audit_events</code>. The runner creates the ninth infrastructure table, <code>zeus_migrations</code>. Define the audit channel values <code>admin</code>, <code>agent</code>, <code>bootstrap</code>, and <code>system</code> from the start. Create owner bootstrap and account services against this schema.</li>
+<li>Create <strong><code>002_pages.sql</code></strong> for <code>pages</code>, <code>page_draft_versions</code>, <code>page_review_submissions</code>, <code>page_publications</code>, and <code>public_routes</code>. Create the final columns described above, including nullable draft/public pointers, path, description, versioned layout tree, approval links, redirects, publisher fields, same-page foreign keys, and unique indexes. A new page begins with no public pointer. Do not create temporary legacy columns.</li>
+<li>Create <strong><code>003_layouts.sql</code></strong> for <code>layouts</code>, <code>layout_versions</code>, and <code>layout_submissions</code>, including same-layout pointers, foreign keys, and unique indexes.</li>
+<li>Create <strong><code>004_navigation_media_settings.sql</code></strong> for five menu tables, <code>media</code>, <code>page_publication_media</code>, and <code>site_settings</code>. Insert the <code>main</code> and <code>footer</code> menu groups and the single settings row.</li>
+<li>Add <strong><code>020_news.sql</code></strong> only to a site that installs news. It creates the four post tables, same-post foreign keys, and unique live-slug check.</li>
+<li>Add <strong><code>021_contact.sql</code></strong> only to a site that installs contact. It creates <code>contact_submissions</code> and its source/time and deletion-date indexes. Separate numbers let either module install independently.</li>
+<li>Test every core file on an empty disposable database. After stage 2, create sample drafts and publications, back up that database, restore it into another disposable database, and compare page count, publication count, public paths, and rendered public text. No old page data is imported into this project.</li>
+</ol>
+<h2>5. How content moves from draft to public</h2>
+<h3>5.1 Pages</h3>
+<ol>
+<li><strong>Create:</strong> insert a <code>pages</code> row and immutable draft version 1 together. Set its draft pointer only. No visitor address exists yet.</li>
+<li><strong>Save:</strong> require <code>expectedVersion</code> to match the current draft number. Lock the page, validate the input, insert version N+1, move only the draft pointer, and audit. If another edit won first, return <code>409</code> and save nothing.</li>
+<li><strong>Preview:</strong> let an authenticated editor, owner, or scoped agent read a chosen draft version. Set <code>Cache-Control: private, no-store</code>; do not index or publicly cache the result.</li>
+<li><strong>Submit:</strong> send only the current draft version for owner review. Make one pending submission pointing to that exact version. A later save creates a different version and does not change the submission. Do not allow another submission while one is pending or approved.</li>
+<li><strong>Review:</strong> show the exact submitted version and warn if a newer draft exists. The owner can approve with an optional note or reject with a required reason. The owner may reject a pending or approved submission before publication. A rejected version needs a new save before resubmission.</li>
+<li><strong>Publish:</strong> require an approved submission. In one transaction lock the page, recheck the owner's authority and the exact version, validate path/tree/images, create an immutable publication, move the public pointer, update live route and redirect, mark the submission published, write the audit event, and commit. From the image stage, add image snapshot rows in that transaction too. Any failure changes nothing.</li>
+<li><strong>Revise:</strong> allow a new private save while an older version is public. The public pointer does not move.</li>
+<li><strong>Unpublish:</strong> let an owner clear the public pointer and remove that page's live route and redirects in one audited transaction. Keep drafts and publication history.</li>
+<li><strong>Restore:</strong> let an owner choose an old publication. Validate its path, create a <strong>new</strong> publication copying that snapshot, move the public pointer and route, and audit in one transaction. Do not change the draft. The owner's restore action is its recorded approval; it does not reuse a draft submission.</li>
+<li><strong>Render:</strong> for a visitor, start with <code>public_routes(kind=page)</code>, follow the page's current publication pointer, and render that snapshot only. Public metadata, sitemap, and image access use the same current-publication view. An old address redirects by page ID to the current address in one hop.</li>
+</ol>
+<h3>5.2 Layouts, menus, news, images, and contact</h3>
+<ol>
+<li>For a layout, save permanent versions, submit one exact version, and let an owner approve or reject it. Copy only an approved layout into a page draft. The copy stands alone after that.</li>
+<li>For a menu, save a permanent ordered version, submit it, get owner review, and publish the approved version. Public menus resolve page IDs to their current public paths and omit unpublished pages.</li>
+<li>For a news post, use the same exact-version review and publication rules as a page. Serve it through <code>/news</code> routes. Do not create old-slug redirects in release 1.</li>
+<li>For an image, keep its bytes and metadata private until a current page or post publication references it. When the last current reference disappears, public delivery returns <code>404</code>. An alt-text edit changes future publications only.</li>
+<li>For contact, validate and rate-limit the public form. Keep messages private. Let only an owner or properly scoped owner key read or delete them. Remove them at 90 days and audit IDs only.</li>
+</ol>
+<h2>6. Visual page builder</h2>
+<ol>
+<li>Use one versioned layout format for pages, posts, and reusable layouts: <code>{ "schemaVersion": 1, "nodes": [...] }</code>. Give every node a UUID <code>id</code>, known <code>type</code>, <code>nodeVersion: 1</code>, exact <code>props</code>, and a <code>style</code> object. Container nodes also have <code>children</code>.</li>
+<li>Reject fields or widget types Zeus does not know. Allow at most 100 nodes, nesting depth 6, and 64 KiB of serialised JSON. Do not store editor-supplied HTML, JavaScript, CSS, or <code>javascript:</code> links.</li>
+<li>Provide a <strong>hero</strong> with heading 1–160 characters, body up to 2,000, optional image ID, and optional button label 1–80 plus destination.</li>
+<li>Provide a <strong>text section</strong> (<code>textSection</code>) with 1–5,000 characters of plain text. It is the smallest built-in page section.</li>
+<li>Provide a <strong>text-and-image section</strong> (<code>textImage</code>) with heading 1–160, text 1–5,000, an image ID, and image position left or right.</li>
+<li>Provide <strong>cards</strong> with optional heading up to 160 and 1–6 cards; each card has title 1–120, body up to 1,000, and optional destination.</li>
+<li>Provide a <strong>gallery</strong> with 1–12 image IDs and optional heading up to 160.</li>
+<li>Provide a <strong>call to action</strong> (<code>callToAction</code>) with heading 1–160, body up to 1,000, and button label 1–80 plus destination.</li>
+<li>Provide <code>row</code> and <code>column</code> containers with 1–12 children. A row has 1–4 desktop columns and one mobile column. Provide a <code>grid</code> with 1–12 children, 2/3/4 desktop columns, and 1/2 mobile columns.</li>
+<li>Inside a container, provide <code>heading</code> (text 1–160; level 2–4), <code>text</code> (1–5,000), <code>image</code> (image ID), and <code>button</code> (label 1–80 and destination).</li>
+<li>At the page root, allow <code>hero</code>, <code>textSection</code>, <code>textImage</code>, <code>cards</code>, <code>gallery</code>, <code>callToAction</code>, <code>row</code>, <code>column</code>, or <code>grid</code>. Inside containers, allow another container or a heading, text, image, or button. A later registered widget may declare additional allowed parent types.</li>
+<li>A button destination is <strong>either</strong> an internal page ID <strong>or</strong> an HTTPS URL. Require exactly one. Allow style choices only from these lists: spacing <code>none/sm/md/lg</code>, width <code>narrow/normal/wide/full</code>, alignment <code>start/center/end</code>, background <code>default/muted/accent</code>. Every node supplies all four values.</li>
+<li>Reject duplicate node IDs. Check every referenced image and page ID on the server. Before publication, require alt text for informative images; decorative images may have empty alt text.</li>
+<li>Implement built-in sections through a registry keyed by <code>(type,nodeVersion)</code>. Every widget supplies a server-side props schema, allowed parent types, a referenced-media extractor, a safe public renderer, and an admin editor control. Keep server schema and renderer separate from the client editor.</li>
+<li>Validate both human and agent edits against that same registered schema. A site may register a new source-controlled widget without editing <code>src/lib/zeus.ts</code>; an unknown widget fails. Keep an old widget version available while a saved draft, layout, or publication uses it. An editor cannot enter executable widget code in admin.</li>
+<li>Give the admin Add, Edit, Move up, Move down, Duplicate, and Remove controls usable by keyboard. Desktop and mobile previews use the public renderer with private draft data. Let an editor make a row/column/grid layout, submit it, and reuse its approved version. Add drag-and-drop only after the basic controls work.</li>
+</ol>
+<h2>7. Admin and agent operations</h2>
+<ol>
+<li>Put every agent route under <code>/api/agent/v1</code> and require <code>Authorization: Bearer &lt;key&gt;</code>. Give admin the equivalent task and make both call the same service. Never accept a claimed role or scope from the request body.</li>
+<li>Use JSON for ordinary operations and multipart upload for images. Reject unknown JSON fields. List requests use <code>limit</code> 1–50, default 20, and an opaque cursor ordered by creation time and ID.</li>
+<li>Return <code>401</code> for missing/invalid credentials, <code>403</code> for inadequate permission, <code>404</code> for missing or hidden data, <code>409</code> for a stale version or occupied path, <code>422</code> for invalid fields, <code>429</code> for rate limits, <code>400</code> for malformed JSON, and <code>500</code> with a generic message for internal errors.</li>
+<li>A read scope allows reads only. A write scope allows the named edit. Review scopes allow approve or reject. Publish scopes allow publish, unpublish, or restore. The linked account must still have the right role.</li>
+</ol>
+<h3>7.1 Pages</h3>
+<ol>
+<li>List or create pages with <code>GET /pages</code> and <code>POST /pages</code>. Creation receives path, title, description, and tree. Require <code>pages:read</code> or <code>pages:write</code> respectively.</li>
+<li>Read or save one page with <code>GET /pages/{id}</code> and <code>PUT /pages/{id}</code>. Saving receives path, title, description, tree, and <code>expectedVersion</code>. Require <code>pages:read</code> or <code>pages:write</code>.</li>
+<li>Preview one saved version with <code>GET /pages/{id}/versions/{versionId}</code>. Require <code>pages:read</code> and return a private, no-store response.</li>
+<li>Submit the current <code>versionId</code> with <code>POST /pages/{id}/submissions</code>. Require <code>pages:submit</code>.</li>
+<li>Give owners a queue and exact-version view with <code>GET /page-submissions</code> and <code>GET /page-submissions/{id}</code>. Require <code>pages:review</code>.</li>
+<li>Let an owner approve with optional note, reject with reason 1–2,000 characters, or publish that exact approved submission through <code>POST /page-submissions/{id}/approve</code>, <code>POST /page-submissions/{id}/reject</code>, and <code>POST /page-submissions/{id}/publish</code>. Require <code>pages:review</code> for review and <code>pages:publish</code> for publication.</li>
+<li>Read history, unpublish, or restore through <code>GET /pages/{id}/publications</code>, <code>POST /pages/{id}/unpublish</code>, and <code>POST /pages/{id}/restore</code>. Restore receives <code>publicationId</code>. Require <code>pages:read</code> for history and owner <code>pages:publish</code> for changes.</li>
+</ol>
+<h3>7.2 Reusable layouts</h3>
+<ol>
+<li>List, create, read, or save a layout with <code>GET /layouts</code>, <code>POST /layouts</code>, <code>GET /layouts/{id}</code>, and <code>PUT /layouts/{id}</code>. Save name/tree with <code>expectedVersion</code>. Require <code>layouts:read</code> or <code>layouts:write</code> according to the action.</li>
+<li>Preview a private version or submit its exact ID with <code>GET /layouts/{id}/versions/{versionId}</code> and <code>POST /layouts/{id}/submissions</code>. Require <code>layouts:read</code> or <code>layouts:submit</code>.</li>
+<li>Review an exact submitted layout with <code>GET /layout-submissions</code>, <code>POST /layout-submissions/{id}/approve</code>, and <code>POST /layout-submissions/{id}/reject</code>. Rejection needs a reason. Require owner <code>layouts:review</code>.</li>
+<li>Copy an approved layout into a new page draft with <code>POST /pages/{id}/apply-layout</code>. Receive <code>layoutId</code>, approved <code>versionId</code>, and page <code>expectedVersion</code>. Require <code>pages:write</code> and <code>layouts:read</code>.</li>
+</ol>
+<h3>7.3 Menus, images, and settings</h3>
+<ol>
+<li>Read a menu, save ordered items with <code>expectedVersion</code>, or privately preview a menu version with <code>GET /navigation/{groupKey}</code>, <code>PUT /navigation/{groupKey}</code>, and <code>GET /navigation/{groupKey}/versions/{versionId}</code>. Require <code>navigation:read</code> or <code>navigation:write</code>.</li>
+<li>Submit the current menu <code>versionId</code> with <code>POST /navigation/{groupKey}/submissions</code>. Require <code>navigation:submit</code>.</li>
+<li>Give owners a menu queue and approve, reject, or publish operations with <code>GET /navigation-submissions</code>, <code>POST /navigation-submissions/{id}/approve</code>, <code>POST /navigation-submissions/{id}/reject</code>, and <code>POST /navigation-submissions/{id}/publish</code>. Rejection needs a reason. Require owner <code>navigation:review</code> or <code>navigation:publish</code> according to the action.</li>
+<li>List images, upload a multipart image, or change its alt text/decorative status with <code>GET /media</code>, <code>POST /media</code>, and <code>PATCH /media/{id}</code>. Require <code>media:read</code> or <code>media:write</code>.</li>
+<li>Read or update site name, default title, and description with <code>GET /site-settings</code> and <code>PUT /site-settings</code>. Require owner <code>site:manage</code>.</li>
+</ol>
+<h3>7.4 Optional module operations</h3>
+<ol>
+<li>When news is installed, list/create/read/save posts with <code>GET /posts</code>, <code>POST /posts</code>, <code>GET /posts/{id}</code>, and <code>PUT /posts/{id}</code>. Save slug, title, summary, tree, cover, and <code>expectedVersion</code>. Require <code>posts:read</code> or <code>posts:write</code>.</li>
+<li>Preview a post version or submit its exact current <code>versionId</code> through <code>GET /posts/{id}/versions/{versionId}</code> and <code>POST /posts/{id}/submissions</code>. Require <code>posts:read</code> or <code>posts:submit</code>.</li>
+<li>Let an owner review and publish a post through <code>GET /post-submissions</code>, <code>POST /post-submissions/{id}/approve</code>, <code>POST /post-submissions/{id}/reject</code>, and <code>POST /post-submissions/{id}/publish</code>. Rejection needs a reason. Require owner <code>posts:review</code> or <code>posts:publish</code> according to the action.</li>
+<li>Let an owner read post history, unpublish, or restore through <code>GET /posts/{id}/publications</code>, <code>POST /posts/{id}/unpublish</code>, and <code>POST /posts/{id}/restore</code>. Restore receives <code>publicationId</code>. Require <code>posts:read</code> for history or owner <code>posts:publish</code> for changes.</li>
+<li>When contact is installed, list/read/delete messages through <code>GET /contact-submissions</code>, <code>GET /contact-submissions/{id}</code>, and <code>DELETE /contact-submissions/{id}</code>. Require owner <code>contact:read</code> or <code>contact:delete</code>; lists use cursor and limit.</li>
+</ol>
+<h3>7.5 Accounts, public routes, and responses</h3>
+<ol>
+<li>List/create users or change role/disabled status with <code>GET /users</code>, <code>POST /users</code>, and <code>PATCH /users/{id}</code>. Require owner <code>users:manage</code>; owner-target changes additionally require <code>users:grant-owner</code>.</li>
+<li>List or revoke a user's sessions with <code>GET /users/{id}/sessions</code> and <code>DELETE /users/{id}/sessions/{sessionId}</code>. Require owner <code>users:manage</code>.</li>
+<li>List, issue, or revoke agent keys with <code>GET /keys</code>, <code>POST /keys</code>, and <code>DELETE /keys/{id}</code>. Require owner <code>keys:manage</code>; return a newly issued raw key once.</li>
+<li>Reset a password with <code>POST /users/{id}/reset-password</code>. Generate a temporary password, revoke sessions and keys, require a password change, and return the password once. Require owner <code>users:manage</code> and also <code>users:grant-owner</code> for an owner target.</li>
+<li>Provide <code>/admin/pages</code>, <code>/admin/review</code>, <code>/admin/layouts</code>, <code>/admin/navigation</code>, <code>/admin/media</code>, <code>/admin/settings</code>, and <code>/admin/users</code>. Add <code>/admin/news</code> and <code>/admin/contact</code> only if installed. Show only installed modules in the sidebar.</li>
+<li>Add public <code>/news</code>, <code>/news/{slug}</code>, and <code>/contact</code> only if their modules are installed. <code>GET /media/{id}</code> serves currently referenced images only. <code>GET /sitemap.xml</code> lists current public pages and posts only.</li>
+<li>Do not create a direct-publication agent route that bypasses owner review.</li>
+<li>On a successful create or save, return IDs and the new version number. On submission, return immutable version ID and status. On publication, return publication ID and public path. A <code>409</code> may include the current version number but not private content. Identify bad fields without echoing secrets; show the same domain error in ordinary language in admin.</li>
+</ol>
+<h2>8. Optional modules and future extensions</h2>
+<ol>
+<li>Keep news and contact as inactive source templates outside active routes and <code>db/</code>. Each template contains its service, admin screen/sidebar entry, agent and public route wrappers, SQL file, focused checks, and a small manifest. Develop them in a disposable installation that has the module enabled.</li>
+<li>The manifest names a unique module ID and version, compatible Zeus core version, reserved public/admin/agent paths, capability scopes and owner-only flags, SQL filenames, and widget types. The base site remains free of optional routes and tables.</li>
+<li>After both example modules work, add <code>scripts/module-add.mjs</code> and support <code>node scripts/module-add.mjs news</code> and <code>node scripts/module-add.mjs contact</code>. Check duplicate IDs, route collisions, SQL filename collisions, and incompatible core versions before changing the site.</li>
+<li>The command copies the chosen route wrappers and numbered SQL file into the active site. Update source-controlled <code>src/site/modules.ts</code> and the build-time capability/widget registries. Running it twice for one module makes no further change. It does not remove a module or load code at runtime. News and contact add no new dependency.</li>
+<li>Test four clean sites: neither module, news only, contact only, and both. Inspect compiled routes, sidebar, agent routes, and real database tables. A missing module contributes none of those things. Installing a module later creates only its own tables and cannot change core approval rules.</li>
+<li>A future plugin may be a reviewed source package following the same manifest and build-time installation path. It may add its own tables, services, screens, routes, scopes, and widgets. Its entry points still use Zeus authentication and service helpers. Install any new dependency only in the site's lockfile.</li>
+<li>If a removal command is built later, refuse removal while the module has data or saved publications that use its widgets. Do not promise a runtime plugin marketplace in this release.</li>
+<li>A future ecommerce plugin would own catalog, cart, order, inventory, and payment-adapter rules separately. Product display may use registered widgets, but orders and payments need their own workflow, not page drafts. Write a separate ecommerce brief to decide payment provider, currencies, tax, stock, and refunds before implementing it. Zeus core gets no commerce tables now.</li>
+</ol>
+<h3>8.1 Extension security</h3>
+<ol>
+<li>Treat plugin source as <strong>trusted application code</strong>. A manifest checks names and compatibility; it does not make malicious code safe. Review plugin source, SQL, routes, scopes, dependencies, and outbound calls before installing it. Pin dependencies and run security checks. A marketplace for untrusted plugins needs a different isolation design. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html">OWASP supply-chain guidance</a>.</li>
+<li>Give a plugin route no automatic user authority. Check login, operation scope, and access to the named record. Keep owner-only scopes owner-only. A manifest cannot override Zeus publication or identity services. Test each route with no credential, an editor, a limited agent key, and an owner. <a href="https://wstg.owasp.org/latest/4-Web_Application_Security_Testing/12-API_Testing/02-API_Broken_Object_Level_Authorization/">OWASP API authorisation testing</a>.</li>
+<li>Treat widget content as untrusted. Accept only registered widget versions and validated props; check tree size, nesting, links, and images; render text safely. Admin editors cannot upload executable widget code. Keep old renderer versions while saved publications need them.</li>
+<li>Before accepting payments, run a separate security review. Use a payment provider's hosted page so Zeus does not collect or store card numbers. Authenticate payment webhooks; retries must not create duplicate orders or charges. Compute price and stock on the server, limit customers to their own orders, and audit refunds/manual changes. Hosted payment still leaves the site and redirect path in scope. <a href="https://www.pcisecuritystandards.org/faqs/1439/">PCI SSC outsourced-payment guidance</a>.</li>
+</ol>
+<h2>9. Build sequence and review gates</h2>
+<ol>
+<li><strong>Approve the plan.</strong> Review the 30 named tables, field rules, operations, and stage boundaries. Record amendments before giving an agent a build task. A reviewer should be able to explain how a page is submitted and published, and what each SQL file creates. Do no feature coding at this gate.</li>
+<li><strong>Local base and accounts.</strong> Create the Next.js project, package scripts and lockfile, PostgreSQL Compose file, environment template, SQL runner, <code>001_identity.sql</code>, owner bootstrap, and local backup/restore scripts. From a fresh checkout run <code>npm ci</code>, <code>npm run setup:local</code>, <code>docker compose up -d db</code>, <code>npm run db:migrate</code>, and <code>npm run owner:bootstrap</code>. Verify owner/editor login, sessions, account disablement, scoped keys, and audit. Stop for account-stage review.</li>
+<li><strong>Pass the account stage when</strong> owner and editor sign in separately, an editor cannot publish or grant owner, a revoked session/key fails immediately, one-time secrets do not appear later, <code>001_identity.sql</code> applies exactly once, and an account/database backup restores on a disposable local installation.</li>
+<li><strong>Page workflow.</strong> Add <code>002_pages.sql</code>. Implement the version-1 <code>textSection</code> validator, then create, save, preview, submit, approve/reject, publish, unpublish, and restore services in that order. Add admin, agent routes, and public rendering together. Do not create a direct-publication bypass. Stop for page-stage review.</li>
+<li><strong>Pass the page stage when</strong> saving N+1 while N is submitted leaves the review on N; only approved N publishes; a path conflict or denied write changes nothing; restore adds a new publication without changing the draft; and a database backup restores page counts, publication counts, public paths, and rendered public text correctly.</li>
+<li><strong>Visual builder and layouts.</strong> Add <code>003_layouts.sql</code>. Build widget schemas, safe renderers, and editor registries; register built-in sections. Add full tree validation, keyboard controls, desktop/mobile preview, immutable layouts, owner review, and copy-to-page. Add admin and agent operations together. Until images arrive in the next stage, demonstrate with text and containers and do not publish image nodes. Stop for builder review.</li>
+<li><strong>Pass the builder stage when</strong> an editor and agent each make and reuse a responsive layout on two pages, receive the same validation errors, later shared-layout edits do not change publications, and a person checks keyboard operation and mobile preview.</li>
+<li><strong>Menus, images, and site design.</strong> Add <code>004_navigation_media_settings.sql</code>. Build menu versions/review/publication, private uploads and public image checks, settings, theme tokens, sitemap, and a service-business site through CMS content. Stop for site-stage review.</li>
+<li><strong>Pass the site stage when</strong> menu edits remain private until owner publication, unpublished pages are absent from menus/sitemap, draft-only images return 404 publicly, path changes keep internal links and redirect old addresses, and a clean installation has the final core schema.</li>
+<li><strong>Optional module examples.</strong> Build news with <code>020_news.sql</code>, then contact with <code>021_contact.sql</code>. Give both matching admin/agent/public operations, manifests, and checks. Add <code>module-add</code> after both work; build capability registry from core plus installed module declarations. Review each module's code, SQL, scopes, and dependencies. Test all four installation combinations. Stop for module review.</li>
+<li><strong>Pass the module stage when</strong> news needs exact-version owner approval, contact messages are private, rate-limited, and removable at 90 days, missing modules add no routes/screens/scopes/tables, and installing either does not alter core publication rules.</li>
+<li><strong>Three-site local evaluation.</strong> From separate clean installations build a service business, news publication, and portfolio/organisation. Vary theme, layouts, menus, and modules without changing CMS core. Add a site-specific <code>testimonial</code> widget through the registry. Repeat representative tasks as a human and as an agent; back up and restore database and images.</li>
+<li><strong>Pass the evaluation when</strong> all three sites run locally, an editor makes and reuses a layout, the testimonial widget saves/previews/publishes without changing <code>src/lib/zeus.ts</code>, public content uses approved snapshots only, and another developer can repeat setup and recovery from instructions.</li>
+<li>Record real measurements: setup time, changed core/site/module files, dependency count, build time, local memory, agent tokens, manual corrections, and completed tasks on a stated machine. Do not estimate or invent results.</li>
+<li>For the service-business site, manage home, services, about, and contact content through Zeus. For news, manage editorial pages and published posts. For portfolio/organisation, manage home, work/project pages, and images through the core builder rather than a new listings module. Give each installation its own database and media directory.</li>
+</ol>
+<h2>10. What to check at each stage</h2>
+<ol>
+<li><strong>Permissions:</strong> call private admin actions and agent routes with no credential, an editor, an owner, and a limited key where relevant. A denied operation changes nothing.</li>
+<li><strong>Draft privacy:</strong> save a new draft and inspect public HTML, metadata, sitemap, menus, and image URLs. Only current publication values appear.</li>
+<li><strong>Exact-version approval:</strong> submit N, save N+1, approve N, and publish N. The reviewer and visitor must receive N, never N+1.</li>
+<li><strong>Simultaneous edits:</strong> send two saves with the same <code>expectedVersion</code>. One succeeds; the other returns <code>409</code>; no edit is silently lost.</li>
+<li><strong>All-or-nothing publishing:</strong> force an error before commit. Publication pointer, route, image links, and audit remain unchanged.</li>
+<li><strong>Builder safety:</strong> reject unknown node types/fields, duplicate IDs, excessive size/depth, unsafe URLs, invalid images, and unapproved style values through both human and agent paths.</li>
+<li><strong>Credential safety:</strong> revoke or disable a user, key, or session, then retry a privileged action. It fails, and no secret appears in logs or responses.</li>
+<li><strong>Optional features:</strong> build none, news only, contact only, and both; inspect actual routes and tables.</li>
+<li><strong>Extensions:</strong> install the testimonial widget and both example modules through their manifests. Core publication services stay unchanged; a site without a module stays free of it.</li>
+<li><strong>Extension security:</strong> reject duplicate manifest IDs/routes/SQL filenames or undeclared owner scopes. Deny unregistered widgets and module routes without the required scope and record access.</li>
+<li><strong>Recovery:</strong> restore a database and image backup to a disposable installation and verify pages and images.</li>
+<li>For every code stage run <code>npm run typecheck</code>, <code>npm run lint</code>, <code>npm run build</code>, focused checks for that stage, and <code>npm run smoke</code> against a running app. Extend smoke as features arrive. Record each exact command and result, not merely “tests passed.”</li>
+<li>Write a short review note with changed files; SQL file numbers and created tables/fields; database and public-output checks; commands/results; a human and agent demonstration; screenshots for visual work; and remaining limits. Send the note and attachment through Element. Keep <code>.env.local</code>, passwords, raw keys, personal data, and contact messages out of the note.</li>
+<li>Begin the next stage only when its review is accepted. The agent supplies evidence; a human decides.</li>
+</ol>
+<h2>11. Rules for the development agent</h2>
+<ol>
+<li>Read this plan before changing code. Before editing Next.js routes or Server Actions, read the relevant guide installed in <code>node_modules/next/dist/docs/</code>; use that version's guidance rather than remembered APIs.</li>
+<li>Work on one approved stage at a time. Use the table and operation names in this plan. If current code differs, preserve data, report the difference, and get it reviewed rather than silently changing the product decision.</li>
+<li>Authenticate and check current authority inside the service for every private read and write. Admin and agent requests use the same validator and service. Use parameterised SQL and render editor text as text.</li>
+<li>Never edit an applied numbered SQL file. Add the next approved file, back up before applying it, and verify stored data after it runs.</li>
+<li>Keep optional modules and widgets in the build-time registries. Avoid dependencies a site does not need. Do not add a runtime plugin loader.</li>
+<li>Stop at each review gate and report evidence. Human review decides whether the stage is complete.</li>
+</ol>
+<h2>12. Short meanings of technical terms</h2>
+<ol>
+<li><strong>Schema:</strong> the database tables, fields, links, and checks.</li>
+<li><strong>SQL change file:</strong> a numbered file that creates or updates the schema. The repository command calls these files “migrations.”</li>
+<li><strong>UUID:</strong> a long, unique ID format used to keep records distinct.</li>
+<li><strong>Draft version:</strong> a saved copy that authorised people can preview privately.</li>
+<li><strong>Submission:</strong> one specific draft version sent for owner review.</li>
+<li><strong>Publication:</strong> a permanent copy of what the website showed publicly.</li>
+<li><strong>Current pointer:</strong> an ID identifying the active draft or public publication.</li>
+<li><strong>Transaction:</strong> a group of database changes that all succeed together or all fail together.</li>
+<li><strong>Module:</strong> an optional, source-controlled feature with its own routes, services, and tables.</li>
+<li><strong>Widget:</strong> a registered page element with checked content, an editor control, and a safe renderer.</li>
+<li><strong>Plugin:</strong> a future reviewed module package installed when the site is built.</li>
+<li><strong>Agent key scope:</strong> a named operation an agent key may request, also limited by its linked person's current role.</li>
+</ol></body></html>

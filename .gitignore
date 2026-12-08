@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.env*
+!.env.example
+.zeus-media/
+.zeus-owner-credentials
+*.tsbuildinfo
+.DS_Store
+.~lock.*#
