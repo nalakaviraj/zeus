@@ -1,5 +1,7 @@
 # Stage 1 working note — local foundation
 
+**Superseded by [the Stage 1 review note](STAGE_1_REVIEW.md).** The text below records the earlier shell-only checkpoint.
+
 **Status:** In progress, 8 December 2026. This is not the account-stage review submission.
 
 ## What is in place

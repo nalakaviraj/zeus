@@ -1,0 +1,53 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Zeus agent identity API", "version": "0.1.0" },
+  "servers": [{ "url": "http://localhost:3000/api/agent/v1" }],
+  "security": [{ "AgentKey": [] }],
+  "paths": {
+    "/users": {
+      "get": { "operationId": "listUsers", "responses": { "200": { "description": "Users without credentials" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" } } },
+      "post": {
+        "operationId": "createUser",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewUser" } } } },
+        "responses": { "201": { "description": "User ID and one-time temporary password" }, "400": { "description": "Invalid input" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" }, "409": { "description": "Email already exists" } }
+      }
+    },
+    "/users/{id}": {
+      "patch": {
+        "operationId": "updateUser",
+        "parameters": [{ "$ref": "#/components/parameters/UserId" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserChange" } } } },
+        "responses": { "200": { "description": "Changed" }, "400": { "description": "Invalid input" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" }, "404": { "description": "User not found" }, "409": { "description": "Last active owner protected" } }
+      }
+    },
+    "/users/{id}/sessions": {
+      "get": { "operationId": "listSessions", "parameters": [{ "$ref": "#/components/parameters/UserId" }], "responses": { "200": { "description": "Session metadata without tokens" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" }, "404": { "description": "User not found" } } }
+    },
+    "/users/{id}/sessions/{sessionId}": {
+      "delete": { "operationId": "revokeSession", "parameters": [{ "$ref": "#/components/parameters/UserId" }, { "name": "sessionId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Revoked" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" }, "404": { "description": "Session not found" } } }
+    },
+    "/users/{id}/reset-password": {
+      "post": { "operationId": "resetPassword", "parameters": [{ "$ref": "#/components/parameters/UserId" }], "responses": { "200": { "description": "One-time temporary password" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" }, "404": { "description": "User not found" } } }
+    },
+    "/keys": {
+      "get": { "operationId": "listKeys", "responses": { "200": { "description": "Key metadata without raw keys or hashes" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" } } },
+      "post": {
+        "operationId": "issueKey",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewKey" } } } },
+        "responses": { "201": { "description": "Key metadata and one-time raw key" }, "400": { "description": "Invalid input" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" } }
+      }
+    },
+    "/keys/{id}": {
+      "delete": { "operationId": "revokeKey", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Revoked" }, "401": { "description": "Missing or invalid key" }, "403": { "description": "Not authorised" }, "404": { "description": "Key not found" } } }
+    }
+  },
+  "components": {
+    "securitySchemes": { "AgentKey": { "type": "http", "scheme": "bearer" } },
+    "parameters": { "UserId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } } },
+    "schemas": {
+      "NewUser": { "type": "object", "additionalProperties": false, "required": ["name", "email", "role"], "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 100 }, "email": { "type": "string", "format": "email", "maxLength": 254 }, "role": { "type": "string", "enum": ["owner", "editor"] } } },
+      "UserChange": { "type": "object", "additionalProperties": false, "properties": { "role": { "type": "string", "enum": ["owner", "editor"] }, "disabled": { "type": "boolean" } } },
+      "NewKey": { "type": "object", "additionalProperties": false, "required": ["userId", "name", "scopes"], "properties": { "userId": { "type": "string" }, "name": { "type": "string", "minLength": 3, "maxLength": 100 }, "scopes": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "expiresIn": { "type": "integer", "minimum": 86400, "maximum": 7776000 } } }
+    }
+  }
+}
