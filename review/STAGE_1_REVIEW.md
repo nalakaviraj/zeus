@@ -1,8 +1,10 @@
 # Zeus Stage 1 — local foundation and accounts
 
-**Status:** Review candidate, updated 10 December 2026. Remote CI and human review remain open. Stage 2 (pages) has not started.
+**Status:** Review candidate, updated 10 December 2026. GitHub CI passed; human review remains open. Stage 2 (pages) has not started.
 
-**Repository move:** GitHub is now the primary code host because this Phabricator installation has no Drydock test machine or blueprint. The Phabricator repository remains as a backup. [The first GitHub fast QA run](https://github.com/nalakaviraj/zeus/actions/runs/48525496457) passed on commit `4b483b5`. `.github/workflows/qa.yml` runs fast QA on pushes and the complete stage QA on a `stage-*` review tag or a manual run. A remote complete-stage result must still be observed before the CI gate is complete. The older Phabricator notes below record the earlier investigation.
+**Repository move:** GitHub is now the primary code host because this Phabricator installation has no Drydock test machine or blueprint. The Phabricator repository remains as a backup. `.github/workflows/qa.yml` runs fast QA on pushes and the complete stage QA on a `stage-*` review tag or a manual run. The older Phabricator notes below record the earlier investigation.
+
+**Remote result:** [Fast QA passed on `master`](https://github.com/nalakaviraj/zeus/actions/runs/48526097818) and [complete Stage 1 QA passed on the `stage-1-review` tag](https://github.com/nalakaviraj/zeus/actions/runs/48526117677), both at commit `09eae70`. The CI gate is verified. The human reviewer still decides whether to accept Stage 1 and its version/schema amendments.
 
 The GitHub repository was publicly visible when checked on 10 December 2026, although a private repository was recommended. The owner must decide whether to change its visibility; no visibility setting was changed by the development agent.
 
@@ -19,7 +21,7 @@ The public home page is a setup page. Page editing and publishing begin in Stage
 - `src/lib/identity.ts` exports account and key services. `src/lib/identity/` holds password, session, key, policy, database, and audit logic. Admin Server Actions and `/api/agent/v1` call those services. The public Better Auth route exposes sign in, sign out, and session lookup only; its library admin and key routes return 404.
 - `src/app/admin/` provides login, password change, users, sessions, keys, and a left sidebar. Later CMS sections show a stage notice. `src/app/api/agent/v1/` exposes the matching account operations described in `docs/openapi-agent-v1.json`.
 - `scripts/owner-bootstrap.mts` creates the first owner through a local one-time command. `scripts/db-backup.mjs` creates a private PostgreSQL dump. `scripts/db-restore.mjs` accepts only a new `zeus_restore_*` database. `scripts/qa-stage.mts` builds disposable accounts, proves a restore, starts the app, runs browser/API/accessibility checks, and removes its test data.
-- `tests/unit/`, `tests/db/`, `tests/e2e/`, `tests/api/`, and `tests/a11y/` contain the focused checks. [The Phabricator CI setup note](STAGE_1_CI_SETUP.md) gives the exact remote build steps; the build plan has not been configured or observed yet.
+- `tests/unit/`, `tests/db/`, `tests/e2e/`, `tests/api/`, and `tests/a11y/` contain the focused checks. `.github/workflows/qa.yml` calls `scripts/ci-check.sh` on GitHub for both fast and full stage QA.
 
 ## Decisions for review
 
@@ -40,7 +42,7 @@ ESLint is pinned to 9.39.5 because several plugins in the pinned Next.js lint co
 
 ## Limits at this gate
 
-- The repository is hosted in Phabricator. The prior `.github/workflows/qa.yml` was inert on this host and has been removed. `scripts/ci-check.sh` and [the CI setup note](STAGE_1_CI_SETUP.md) specify the exact fast and stage commands for a disposable worker. A Harbormaster build plan and worker need to be confirmed in the server interface, configured if absent, and observed running. Local application QA is verified; remote CI is not.
+- The earlier Phabricator CI proposal was not activated; its setup note is retained for reference. GitHub CI is now active and passed for the Stage 1 review commit, as linked above.
 - Local media backup is not applicable yet; image storage begins in a later stage.
 - The setup home page and later CMS sidebar screens do not provide content operations yet.
 - Automated accessibility scans cover login, account management, and the setup page. Human keyboard review of the visual builder belongs to its later stage.
@@ -54,4 +56,4 @@ Verification after these changes: `npm run qa:stage` passed typecheck, lint, for
 
 ## CI host correction — 10 December 2026
 
-The repository web host identifies itself as Phabricator. The GitHub Actions workflow was not a working CI integration for this repository and was removed. `review/STAGE_1_CI_SETUP.md` gives the server administrator an exact Harbormaster plan, trigger, disposable-worker requirements, and the repository-owned command `bash scripts/ci-check.sh fast` (or `stage` for the review build). `bash -n scripts/ci-check.sh` passed; the script rejected an existing `.env.local` and an invalid mode as intended. `npm run qa:fast` passed after this change, including two unit tests, the isolated database test, production build, and an audit with zero reported vulnerabilities. This checkout has no authenticated access to Harbormaster or its worker, so the remote build result remains unverified. Do not mark the remote CI gate as passed until its build results are recorded.
+The original repository web host identifies itself as Phabricator. The GitHub Actions workflow was inert there, so it was removed at the time. `review/STAGE_1_CI_SETUP.md` recorded a possible Harbormaster plan and the repository-owned `scripts/ci-check.sh`. The project then moved to GitHub, where the workflow was restored and both fast and full stage checks passed. The Phabricator plan was never activated.
