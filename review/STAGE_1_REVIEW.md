@@ -2,7 +2,9 @@
 
 **Status:** Review candidate, updated 10 December 2026. Remote CI and human review remain open. Stage 2 (pages) has not started.
 
-**Repository move:** GitHub is becoming the primary code host because this Phabricator installation has no Drydock test machine or blueprint. The Phabricator repository remains as a backup. `.github/workflows/qa.yml` is prepared to run fast QA on pushes and the complete stage QA when started manually. A remote passing run must be observed before the CI gate is marked complete; the older Phabricator notes below record the earlier investigation.
+**Repository move:** GitHub is now the primary code host because this Phabricator installation has no Drydock test machine or blueprint. The Phabricator repository remains as a backup. [The first GitHub fast QA run](https://github.com/nalakaviraj/zeus/actions/runs/48525496457) passed on commit `4b483b5`. `.github/workflows/qa.yml` runs fast QA on pushes and the complete stage QA on a `stage-*` review tag or a manual run. A remote complete-stage result must still be observed before the CI gate is complete. The older Phabricator notes below record the earlier investigation.
+
+The GitHub repository was publicly visible when checked on 10 December 2026, although a private repository was recommended. The owner must decide whether to change its visibility; no visibility setting was changed by the development agent.
 
 ## What this stage delivers
 
