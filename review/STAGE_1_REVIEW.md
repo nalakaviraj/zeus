@@ -1,6 +1,6 @@
 # Zeus Stage 1 — local foundation and accounts
 
-**Status:** Review candidate, updated 10 December 2026. Stage 2 (pages) has not started.
+**Status:** Review candidate, updated 10 December 2026. Remote CI and human review remain open. Stage 2 (pages) has not started.
 
 ## What this stage delivers
 
@@ -15,7 +15,7 @@ The public home page is a setup page. Page editing and publishing begin in Stage
 - `src/lib/identity.ts` exports account and key services. `src/lib/identity/` holds password, session, key, policy, database, and audit logic. Admin Server Actions and `/api/agent/v1` call those services. The public Better Auth route exposes sign in, sign out, and session lookup only; its library admin and key routes return 404.
 - `src/app/admin/` provides login, password change, users, sessions, keys, and a left sidebar. Later CMS sections show a stage notice. `src/app/api/agent/v1/` exposes the matching account operations described in `docs/openapi-agent-v1.json`.
 - `scripts/owner-bootstrap.mts` creates the first owner through a local one-time command. `scripts/db-backup.mjs` creates a private PostgreSQL dump. `scripts/db-restore.mjs` accepts only a new `zeus_restore_*` database. `scripts/qa-stage.mts` builds disposable accounts, proves a restore, starts the app, runs browser/API/accessibility checks, and removes its test data.
-- `tests/unit/`, `tests/db/`, `tests/e2e/`, `tests/api/`, and `tests/a11y/` contain the focused checks. `.github/workflows/qa.yml` defines the fast QA job for a compatible Actions runner.
+- `tests/unit/`, `tests/db/`, `tests/e2e/`, `tests/api/`, and `tests/a11y/` contain the focused checks. [The Phabricator CI setup note](STAGE_1_CI_SETUP.md) gives the exact remote build steps; the build plan has not been configured or observed yet.
 
 ## Decisions for review
 
@@ -36,7 +36,7 @@ ESLint is pinned to 9.39.5 because several plugins in the pinned Next.js lint co
 
 ## Limits at this gate
 
-- The Actions workflow has not yet been observed on the repository's actual CI runner. Local commands are verified.
+- The repository is hosted in Phabricator. The prior `.github/workflows/qa.yml` was inert on this host and has been removed. `scripts/ci-check.sh` and [the CI setup note](STAGE_1_CI_SETUP.md) specify the exact fast and stage commands for a disposable worker. A Harbormaster build plan and worker still need to be configured and observed. Local application QA is verified; remote CI is not.
 - Local media backup is not applicable yet; image storage begins in a later stage.
 - The setup home page and later CMS sidebar screens do not provide content operations yet.
 - Automated accessibility scans cover login, account management, and the setup page. Human keyboard review of the visual builder belongs to its later stage.
@@ -47,3 +47,7 @@ ESLint is pinned to 9.39.5 because several plugins in the pinned Next.js lint co
 I checked whether the code follows its own boundaries before Stage 2. The admin form and key service each had a separate agent-scope list. Both now use the pure `src/lib/identity/scopes.ts` catalog; `tests/unit/scopes.test.ts` checks uniqueness and owner-only membership. A probe showed that lint previously allowed a route to import `src/lib/identity/db.ts` directly. `eslint.config.mjs` now rejects that import; the same probe exits with a `no-restricted-imports` error. `AGENTS.md` now requires bug fixes at the owning rule, removal of superseded workarounds, and a focused regression check. No database schema or dependency changed.
 
 Verification after these changes: `npm run qa:stage` passed typecheck, lint, format, two unit tests, the isolated database test, production build, dependency audit, disposable backup/restore, two browser tests, five API tests, and two accessibility tests. A direct lint probe for a route importing `@/lib/identity/db` exited with a `no-restricted-imports` error. The first full rerun reached the browser stage but its 30-second app-readiness limit expired on this slow machine. `scripts/qa-stage.mts` now uses a bounded two-minute readiness check; the focused disposable run and the final complete run passed. The earlier local preview server was stopped to free memory during verification.
+
+## CI host correction — 10 December 2026
+
+The repository web host identifies itself as Phabricator. The GitHub Actions workflow was not a working CI integration for this repository and was removed. `review/STAGE_1_CI_SETUP.md` gives the server administrator an exact Harbormaster plan, trigger, disposable-worker requirements, and the repository-owned command `bash scripts/ci-check.sh fast` (or `stage` for the review build). `bash -n scripts/ci-check.sh` passed; the script rejected an existing `.env.local` and an invalid mode as intended. `npm run qa:fast` passed after this change, including two unit tests, the isolated database test, production build, and an audit with zero reported vulnerabilities. The script has not run on the remote build worker because that worker and build plan are not yet available to this checkout. Do not mark the remote CI gate as passed until its build results are recorded.
