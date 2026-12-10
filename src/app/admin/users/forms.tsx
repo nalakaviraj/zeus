@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
+import { agentScopes } from '@/lib/identity/scopes'
 import {
   createUserAction,
   issueKeyAction,
@@ -49,36 +50,6 @@ export function CreateUserForm() {
   )
 }
 
-const choices = [
-  'pages:read',
-  'pages:write',
-  'pages:submit',
-  'pages:review',
-  'pages:publish',
-  'layouts:read',
-  'layouts:write',
-  'layouts:submit',
-  'layouts:review',
-  'navigation:read',
-  'navigation:write',
-  'navigation:submit',
-  'navigation:review',
-  'navigation:publish',
-  'media:read',
-  'media:write',
-  'posts:read',
-  'posts:write',
-  'posts:submit',
-  'posts:review',
-  'posts:publish',
-  'contact:read',
-  'contact:delete',
-  'site:manage',
-  'users:manage',
-  'users:grant-owner',
-  'keys:manage',
-]
-
 export function IssueKeyForm({
   users,
 }: {
@@ -111,7 +82,7 @@ export function IssueKeyForm({
       <fieldset>
         <legend>Allowed operations</legend>
         <div className="scope-grid">
-          {choices.map((scope) => (
+          {agentScopes.map((scope) => (
             <label key={scope} className="checkbox">
               <input type="checkbox" name="scopes" value={scope} />
               {scope}

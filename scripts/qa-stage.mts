@@ -59,16 +59,19 @@ async function run(
 }
 
 async function waitForApp() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (server?.exitCode !== null)
+  const deadline = Date.now() + 120_000
+  while (Date.now() < deadline) {
+    if (server && (server.exitCode !== null || server.signalCode !== null))
       throw new Error('Test app exited before becoming ready')
     try {
-      const result = await fetch(`http://localhost:${port}/`)
+      const result = await fetch(`http://localhost:${port}/`, {
+        signal: AbortSignal.timeout(5_000),
+      })
       if (result.ok) return
     } catch {
       /* The server is still starting. */
     }
-    await new Promise((done) => setTimeout(done, 300))
+    await new Promise((done) => setTimeout(done, 500))
   }
   throw new Error('Test app did not become ready')
 }

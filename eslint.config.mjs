@@ -21,7 +21,13 @@ export default defineConfig([
         {
           patterns: [
             {
-              group: ['@/lib/db/**', '@/lib/zeus/data/**', '**/db/**'],
+              group: [
+                '@/lib/db/**',
+                '@/lib/zeus/data/**',
+                '**/db/**',
+                '@/lib/identity/db',
+                '**/identity/db',
+              ],
               message:
                 'Entry points and UI must use a domain service, not database code.',
             },

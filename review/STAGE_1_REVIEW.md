@@ -1,6 +1,6 @@
 # Zeus Stage 1 — local foundation and accounts
 
-**Status:** Review candidate, 9 December 2026. Stage 2 (pages) has not started.
+**Status:** Review candidate, updated 10 December 2026. Stage 2 (pages) has not started.
 
 ## What this stage delivers
 
@@ -41,3 +41,9 @@ ESLint is pinned to 9.39.5 because several plugins in the pinned Next.js lint co
 - The setup home page and later CMS sidebar screens do not provide content operations yet.
 - Automated accessibility scans cover login, account management, and the setup page. Human keyboard review of the visual builder belongs to its later stage.
 - Page publication does not exist yet, so the editor-cannot-publish part of the Stage 1 acceptance condition can only be checked when Stage 2 adds the page workflow. The editor is already denied owner account operations.
+
+## Maintainability check — 10 December 2026
+
+I checked whether the code follows its own boundaries before Stage 2. The admin form and key service each had a separate agent-scope list. Both now use the pure `src/lib/identity/scopes.ts` catalog; `tests/unit/scopes.test.ts` checks uniqueness and owner-only membership. A probe showed that lint previously allowed a route to import `src/lib/identity/db.ts` directly. `eslint.config.mjs` now rejects that import; the same probe exits with a `no-restricted-imports` error. `AGENTS.md` now requires bug fixes at the owning rule, removal of superseded workarounds, and a focused regression check. No database schema or dependency changed.
+
+Verification after these changes: `npm run qa:stage` passed typecheck, lint, format, two unit tests, the isolated database test, production build, dependency audit, disposable backup/restore, two browser tests, five API tests, and two accessibility tests. A direct lint probe for a route importing `@/lib/identity/db` exited with a `no-restricted-imports` error. The first full rerun reached the browser stage but its 30-second app-readiness limit expired on this slow machine. `scripts/qa-stage.mts` now uses a bounded two-minute readiness check; the focused disposable run and the final complete run passed. The earlier local preview server was stopped to free memory during verification.

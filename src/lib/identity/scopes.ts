@@ -1,0 +1,48 @@
+// Pure shared data: safe for the admin form and the server-side key service.
+export const agentScopes = [
+  'pages:read',
+  'pages:write',
+  'pages:submit',
+  'pages:review',
+  'pages:publish',
+  'layouts:read',
+  'layouts:write',
+  'layouts:submit',
+  'layouts:review',
+  'navigation:read',
+  'navigation:write',
+  'navigation:submit',
+  'navigation:review',
+  'navigation:publish',
+  'media:read',
+  'media:write',
+  'posts:read',
+  'posts:write',
+  'posts:submit',
+  'posts:review',
+  'posts:publish',
+  'contact:read',
+  'contact:delete',
+  'site:manage',
+  'users:manage',
+  'users:grant-owner',
+  'keys:manage',
+] as const
+
+export type AgentScope = (typeof agentScopes)[number]
+
+export const ownerOnlyScopes = new Set<AgentScope>([
+  'pages:review',
+  'pages:publish',
+  'layouts:review',
+  'navigation:review',
+  'navigation:publish',
+  'posts:review',
+  'posts:publish',
+  'contact:read',
+  'contact:delete',
+  'site:manage',
+  'users:manage',
+  'users:grant-owner',
+  'keys:manage',
+])

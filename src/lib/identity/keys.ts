@@ -3,43 +3,13 @@ import { auth } from './auth'
 import { writeIdentityAudit } from './audit'
 import { identityPool } from './db'
 import { requireOwner, type Actor } from './policy'
+import { agentScopes, ownerOnlyScopes } from './scopes'
 
-const scopes = [
-  'pages:read',
-  'pages:write',
-  'pages:submit',
-  'pages:review',
-  'pages:publish',
-  'layouts:read',
-  'layouts:write',
-  'layouts:submit',
-  'layouts:review',
-  'navigation:read',
-  'navigation:write',
-  'navigation:submit',
-  'navigation:review',
-  'navigation:publish',
-  'media:read',
-  'media:write',
-  'posts:read',
-  'posts:write',
-  'posts:submit',
-  'posts:review',
-  'posts:publish',
-  'contact:read',
-  'contact:delete',
-  'site:manage',
-  'users:manage',
-  'users:grant-owner',
-  'keys:manage',
-] as const
-
-export type AgentScope = (typeof scopes)[number]
-const scopeSchema = z.enum(scopes)
+const scopeSchema = z.enum(agentScopes)
 const issueSchema = z.object({
   userId: z.string().min(1),
   name: z.string().trim().min(3).max(100),
-  scopes: z.array(scopeSchema).min(1).max(scopes.length),
+  scopes: z.array(scopeSchema).min(1).max(agentScopes.length),
   expiresIn: z
     .number()
     .int()
@@ -47,22 +17,6 @@ const issueSchema = z.object({
     .max(90 * 86400)
     .default(30 * 86400),
 })
-
-const ownerOnly = new Set<AgentScope>([
-  'pages:review',
-  'pages:publish',
-  'layouts:review',
-  'navigation:review',
-  'navigation:publish',
-  'posts:review',
-  'posts:publish',
-  'contact:read',
-  'contact:delete',
-  'site:manage',
-  'users:manage',
-  'users:grant-owner',
-  'keys:manage',
-])
 
 export async function listAgentKeys(actor: Actor) {
   const client = await identityPool.connect()
@@ -129,7 +83,7 @@ export async function issueAgentKey(actor: Actor, rawInput: unknown) {
       throw new Error('Target account is not active')
     if (
       access.role !== 'owner' &&
-      uniqueScopes.some((scope) => ownerOnly.has(scope))
+      uniqueScopes.some((scope) => ownerOnlyScopes.has(scope))
     ) {
       throw new Error('Owner scope requires an owner account')
     }

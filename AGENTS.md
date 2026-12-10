@@ -12,6 +12,7 @@ Read `docs/ZEUS_AGENT_DEVELOPMENT_PLAN.md` before editing code. Stage 1 is the c
 8. Build one complete feature slice at a time: validator, service, storage, human control, agent operation, and focused boundary checks. Do not create generic helpers or new dependencies without a concrete second use. Explain every new abstraction and dependency in the review note.
 9. Enforce import direction in lint: routes and Server Actions may call services but not content repositories; UI may not import database code; core services may not import site UI or optional modules. Review and remove duplicate rules, unused code, and circular imports before a stage is submitted.
 10. From the first code stage, implement the QA scripts in plan section 10.1. Run `qa:fast` for each proposed code change and `qa:stage` before stage review. Use a disposable PostgreSQL database for tests. Record failures and fixes; do not describe a skipped check as passing.
+11. For a bug, reproduce the failure, identify the owning rule, and fix that rule at its source. Remove a superseded workaround instead of adding a second path. Keep a focused regression check and run the stage QA before review. An applied SQL file is immutable; a later SQL correction must explain why it was needed.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
