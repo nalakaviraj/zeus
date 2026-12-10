@@ -1,6 +1,6 @@
 # Zeus Stage 1 CI setup on Phabricator
 
-**Status:** Prepared for server setup, 10 December 2026. No remote build result has been observed. Local `npm run qa:stage` passed.
+**Status:** Superseded by the GitHub move on 10 December 2026. Kept for reference if the Phabricator repository is used again.
 
 ## Why this is needed
 

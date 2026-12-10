@@ -16,6 +16,9 @@ test "$(node --version)" = 'v22.23.1'
 export ZEUS_COMPOSE_PROJECT=zeusci
 
 npm ci
+if [[ "$mode" == stage ]]; then
+  npx playwright install --with-deps chromium
+fi
 npm run setup:local
 trap 'docker compose down -v' EXIT
 docker compose up --wait -d db

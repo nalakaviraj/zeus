@@ -2,6 +2,8 @@
 
 **Status:** Review candidate, updated 10 December 2026. Remote CI and human review remain open. Stage 2 (pages) has not started.
 
+**Repository move:** GitHub is becoming the primary code host because this Phabricator installation has no Drydock test machine or blueprint. The Phabricator repository remains as a backup. `.github/workflows/qa.yml` is prepared to run fast QA on pushes and the complete stage QA when started manually. A remote passing run must be observed before the CI gate is marked complete; the older Phabricator notes below record the earlier investigation.
+
 ## What this stage delivers
 
 An owner can start a clean local installation, sign in, create and disable users, reset passwords, revoke sessions, and issue or revoke scoped agent keys. Editors can sign in and change a temporary password, but cannot manage accounts. The admin menu is on the left. Agent account operations use the same identity services as the admin controls.
